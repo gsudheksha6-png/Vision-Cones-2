@@ -2,11 +2,32 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
   const statusBadge = document.getElementById("status-badge");
+  const levelBadge = document.getElementById("level-badge");
+  const hudRestartBtn = document.getElementById("hud-restart-btn");
+  const hudMenuBtn = document.getElementById("hud-menu-btn");
+
+  const mainMenu = document.getElementById("main-menu");
+  const instructionsPanel = document.getElementById("instructions-panel");
+  const levelSelectPanel = document.getElementById("level-select-panel");
+  const menuFeedback = document.getElementById("menu-feedback");
+
+  const startBtn = document.getElementById("start-btn");
+  const instructionsBtn = document.getElementById("instructions-btn");
+  const levelSelectBtn = document.getElementById("level-select-btn");
+  const restartBtn = document.getElementById("restart-btn");
+  const instructionsBackBtn = document.getElementById("instructions-back-btn");
+  const levelBackBtn = document.getElementById("level-back-btn");
+  const levelPlayBtn = document.getElementById("level-play-btn");
+  const levelCards = Array.from(document.querySelectorAll(".level-card"));
 
   const WIDTH = canvas.width; // 960
   const HEIGHT = canvas.height; // 560
   const GRID_SIZE = 40;
   const WALL_T = 20;
+
+  let gameState = "menu"; // "menu" | "playing"
+  let currentLevel = 0;
+  let simTime = 0;
 
   const keys = new Set();
   const mouse = { x: WIDTH / 2, y: HEIGHT / 2 };
@@ -80,32 +101,208 @@
     visionFov: Math.PI / 3,
   };
 
-  const guards = [
+  const levels = [
     {
-      x: 500,
-      y: 72,
-      radius: 14,
-      angle: Math.PI / 2,
-      baseAngle: Math.PI / 2,
-      sweepRange: 0.9,
-      sweepSpeed: 0.85,
-      visionRange: 195,
-      visionFov: Math.PI / 3.4,
-      detected: false,
+      name: "Entry Wing",
+      guards: [
+        {
+          x: 500,
+          y: 72,
+          radius: 14,
+          baseAngle: Math.PI / 2,
+          sweepRange: 0.9,
+          sweepSpeed: 0.85,
+          visionRange: 195,
+          visionFov: Math.PI / 3.4,
+        },
+        {
+          x: 710,
+          y: 280,
+          radius: 14,
+          baseAngle: Math.PI,
+          sweepRange: 0.8,
+          sweepSpeed: 1.05,
+          visionRange: 185,
+          visionFov: Math.PI / 3.6,
+        },
+      ],
     },
     {
-      x: 710,
-      y: 280,
-      radius: 14,
-      angle: Math.PI,
-      baseAngle: Math.PI,
-      sweepRange: 0.8,
-      sweepSpeed: 1.05,
-      visionRange: 185,
-      visionFov: Math.PI / 3.6,
-      detected: false,
+      name: "Atrium Sweep",
+      guards: [
+        {
+          x: 270,
+          y: 280,
+          radius: 14,
+          baseAngle: 0,
+          sweepRange: 1.0,
+          sweepSpeed: 1.0,
+          visionRange: 175,
+          visionFov: Math.PI / 3.5,
+        },
+        {
+          x: 500,
+          y: 72,
+          radius: 14,
+          baseAngle: Math.PI / 2,
+          sweepRange: 1.05,
+          sweepSpeed: 1.15,
+          visionRange: 205,
+          visionFov: Math.PI / 3.2,
+        },
+        {
+          x: 710,
+          y: 470,
+          radius: 14,
+          baseAngle: -Math.PI * 0.75,
+          sweepRange: 0.85,
+          sweepSpeed: 1.2,
+          visionRange: 190,
+          visionFov: Math.PI / 3.5,
+        },
+      ],
+    },
+    {
+      name: "Security Core",
+      guards: [
+        {
+          x: 270,
+          y: 80,
+          radius: 14,
+          baseAngle: Math.PI / 2,
+          sweepRange: 0.95,
+          sweepSpeed: 1.25,
+          visionRange: 170,
+          visionFov: Math.PI / 3.4,
+        },
+        {
+          x: 500,
+          y: 195,
+          radius: 14,
+          baseAngle: Math.PI,
+          sweepRange: 1.0,
+          sweepSpeed: 1.35,
+          visionRange: 195,
+          visionFov: Math.PI / 3.2,
+        },
+        {
+          x: 500,
+          y: 495,
+          radius: 14,
+          baseAngle: -Math.PI / 2,
+          sweepRange: 1.0,
+          sweepSpeed: 1.3,
+          visionRange: 200,
+          visionFov: Math.PI / 3.2,
+        },
+        {
+          x: 710,
+          y: 280,
+          radius: 14,
+          baseAngle: 0,
+          sweepRange: 1.1,
+          sweepSpeed: 1.45,
+          visionRange: 195,
+          visionFov: Math.PI / 3.2,
+        },
+      ],
     },
   ];
+
+  let guards = [];
+
+  function resetLevel(levelIndex = currentLevel) {
+    currentLevel = clamp(levelIndex, 0, levels.length - 1);
+    const level = levels[currentLevel];
+
+    player.x = 86;
+    player.y = HEIGHT / 2;
+    player.angle = 0;
+
+    guards = level.guards.map((g) => ({
+      ...g,
+      angle: g.baseAngle,
+      detected: false,
+    }));
+
+    simTime = 0;
+    keys.clear();
+    levelBadge.textContent = `LVL ${currentLevel + 1}`;
+    levelCards.forEach((card) => {
+      card.classList.toggle("active", Number(card.dataset.level) === currentLevel);
+    });
+  }
+
+  function showOverlay(overlayToShow) {
+    mainMenu.classList.toggle("hidden", overlayToShow !== mainMenu);
+    instructionsPanel.classList.toggle("hidden", overlayToShow !== instructionsPanel);
+    levelSelectPanel.classList.toggle("hidden", overlayToShow !== levelSelectPanel);
+  }
+
+  function startGame() {
+    resetLevel(currentLevel);
+    gameState = "playing";
+    showOverlay(null);
+    hudRestartBtn.hidden = false;
+    hudMenuBtn.hidden = false;
+    statusBadge.textContent = "CLEAR";
+    statusBadge.className = "status safe";
+    menuFeedback.textContent = "";
+  }
+
+  function returnToMenu() {
+    gameState = "menu";
+    keys.clear();
+    showOverlay(mainMenu);
+    hudRestartBtn.hidden = true;
+    hudMenuBtn.hidden = true;
+    statusBadge.textContent = "STANDBY";
+    statusBadge.className = "status safe";
+  }
+
+  startBtn.addEventListener("click", startGame);
+
+  instructionsBtn.addEventListener("click", () => {
+    menuFeedback.textContent = "";
+    showOverlay(instructionsPanel);
+  });
+
+  instructionsBackBtn.addEventListener("click", () => {
+    showOverlay(mainMenu);
+  });
+
+  levelSelectBtn.addEventListener("click", () => {
+    menuFeedback.textContent = "";
+    showOverlay(levelSelectPanel);
+  });
+
+  levelBackBtn.addEventListener("click", () => {
+    showOverlay(mainMenu);
+  });
+
+  levelCards.forEach((card) => {
+    card.addEventListener("click", () => {
+      const selected = Number(card.dataset.level);
+      resetLevel(selected);
+    });
+  });
+
+  levelPlayBtn.addEventListener("click", startGame);
+
+  restartBtn.addEventListener("click", () => {
+    resetLevel(currentLevel);
+    menuFeedback.textContent = `Level ${currentLevel + 1} (${levels[currentLevel].name}) reset. Press Start Game to play.`;
+  });
+
+  hudRestartBtn.addEventListener("click", () => {
+    resetLevel(currentLevel);
+    statusBadge.textContent = "CLEAR";
+    statusBadge.className = "status safe";
+  });
+
+  hudMenuBtn.addEventListener("click", returnToMenu);
+
+  resetLevel(0);
 
   window.addEventListener("keydown", (event) => {
     const key = event.key.toLowerCase();
@@ -167,7 +364,11 @@
     }
   }
 
-  function update(dt, elapsed) {
+  function update(dt) {
+    if (gameState !== "playing") return;
+
+    simTime += dt;
+
     let moveX = 0;
     let moveY = 0;
 
@@ -191,7 +392,7 @@
     let anyDetected = false;
     for (const guard of guards) {
       guard.angle =
-        guard.baseAngle + Math.sin(elapsed * guard.sweepSpeed) * guard.sweepRange;
+        guard.baseAngle + Math.sin(simTime * guard.sweepSpeed) * guard.sweepRange;
       guard.detected = isPointInCone(
         guard.x,
         guard.y,
@@ -397,14 +598,12 @@
   }
 
   let lastTime = performance.now();
-  const startTime = lastTime;
 
   function gameLoop(now) {
     const dt = Math.min((now - lastTime) / 1000, 0.05);
-    const elapsed = (now - startTime) / 1000;
     lastTime = now;
 
-    update(dt, elapsed);
+    update(dt);
     render();
     requestAnimationFrame(gameLoop);
   }

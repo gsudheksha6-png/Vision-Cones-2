@@ -9,14 +9,81 @@
 <body>
   <div class="game-container">
     <header class="hud">
-      <h1>Vision Cones</h1>
+      <div class="hud-left">
+        <h1>Vision Cones</h1>
+        <span id="level-badge" class="level-badge">LVL 1</span>
+      </div>
       <div class="status-group">
-        <span id="status-badge" class="status safe">CLEAR</span>
-        <span class="controls-hint">WASD / Arrows to move &middot; Mouse to aim</span>
+        <span id="status-badge" class="status safe">STANDBY</span>
+        <span class="controls-hint">WASD / Arrows &middot; Mouse to aim</span>
+        <button id="hud-restart-btn" class="hud-btn" type="button" hidden>Restart</button>
+        <button id="hud-menu-btn" class="hud-btn" type="button" hidden>Menu</button>
       </div>
     </header>
     <div class="canvas-wrapper">
       <canvas id="gameCanvas" width="960" height="560"></canvas>
+
+      <!-- Main Menu Overlay -->
+      <div id="main-menu" class="overlay">
+        <div class="menu-card">
+          <div class="menu-eyebrow">STEALTH TACTICAL OPERATION</div>
+          <h2 class="menu-title">Vision Cones</h2>
+          <p class="menu-subtitle">Slip past sweeping sightlines and reach extraction undetected.</p>
+          <div class="menu-actions">
+            <button id="start-btn" class="menu-btn primary" type="button">Start Game</button>
+            <button id="instructions-btn" class="menu-btn" type="button">Instructions</button>
+            <button id="level-select-btn" class="menu-btn" type="button">Level Selection</button>
+            <button id="restart-btn" class="menu-btn" type="button">Restart</button>
+          </div>
+          <div id="menu-feedback" class="menu-feedback" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <!-- Instructions Overlay -->
+      <div id="instructions-panel" class="overlay hidden">
+        <div class="menu-card wide">
+          <div class="menu-eyebrow">FIELD BRIEFING</div>
+          <h2 class="panel-title">Instructions</h2>
+          <ul class="instructions-list">
+            <li><strong>Move:</strong> Use <code>W A S D</code> or <code>Arrow Keys</code> to navigate corridors.</li>
+            <li><strong>Aim:</strong> Move the <code>Mouse</code> to rotate your vision cone.</li>
+            <li><strong>Avoid Detection:</strong> Stay out of amber guard vision cones—entering one triggers alert status.</li>
+            <li><strong>Objective:</strong> Use cover walls to cross the facility and reach the green <strong>Extraction</strong> zone on the right.</li>
+          </ul>
+          <div class="menu-actions row">
+            <button id="instructions-back-btn" class="menu-btn" type="button">Back to Menu</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Level Selection Overlay -->
+      <div id="level-select-panel" class="overlay hidden">
+        <div class="menu-card wide">
+          <div class="menu-eyebrow">SECTOR SELECT</div>
+          <h2 class="panel-title">Level Selection</h2>
+          <div class="level-grid">
+            <button class="level-card active" data-level="0" type="button">
+              <span class="level-num">01</span>
+              <span class="level-name">Entry Wing</span>
+              <span class="level-desc">2 Guards &middot; Standard</span>
+            </button>
+            <button class="level-card" data-level="1" type="button">
+              <span class="level-num">02</span>
+              <span class="level-name">Atrium Sweep</span>
+              <span class="level-desc">3 Guards &middot; Elevated</span>
+            </button>
+            <button class="level-card" data-level="2" type="button">
+              <span class="level-num">03</span>
+              <span class="level-name">Security Core</span>
+              <span class="level-desc">4 Guards &middot; High Alert</span>
+            </button>
+          </div>
+          <div class="menu-actions row">
+            <button id="level-back-btn" class="menu-btn" type="button">Back to Menu</button>
+            <button id="level-play-btn" class="menu-btn primary" type="button">Play Selected</button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
   <script src="game.js"></script>
