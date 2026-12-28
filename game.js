@@ -94,8 +94,12 @@
   const player = {
     x: 86,
     y: HEIGHT / 2,
+    vx: 0,
+    vy: 0,
     radius: 13,
-    speed: 220,
+    maxSpeed: 230,
+    accel: 1600,
+    friction: 14,
     angle: 0,
     visionRange: 210,
     visionFov: Math.PI / 3,
@@ -217,6 +221,8 @@
 
     player.x = 86;
     player.y = HEIGHT / 2;
+    player.vx = 0;
+    player.vy = 0;
     player.angle = 0;
 
     guards = level.guards.map((g) => ({
@@ -379,13 +385,32 @@
 
     if (moveX !== 0 || moveY !== 0) {
       const length = Math.hypot(moveX, moveY);
-      player.x += (moveX / length) * player.speed * dt;
-      player.y += (moveY / length) * player.speed * dt;
+      const targetVx = (moveX / length) * player.maxSpeed;
+      const targetVy = (moveY / length) * player.maxSpeed;
+      const blend = Math.min(1, (player.accel / player.maxSpeed) * dt);
+      player.vx += (targetVx - player.vx) * blend;
+      player.vy += (targetVy - player.vy) * blend;
+    } else {
+      const damping = Math.exp(-player.friction * dt);
+      player.vx *= damping;
+      player.vy *= damping;
+      if (Math.hypot(player.vx, player.vy) < 1) {
+        player.vx = 0;
+        player.vy = 0;
+      }
     }
 
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+
+    // Resolve collisions against solid walls
     for (const wall of walls) {
       resolveCircleRect(player, wall);
     }
+
+    // Hard clamp inside playable canvas bounds
+    player.x = clamp(player.x, WALL_T + player.radius, WIDTH - WALL_T - player.radius);
+    player.y = clamp(player.y, WALL_T + player.radius, HEIGHT - WALL_T - player.radius);
 
     player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
 
@@ -540,6 +565,59 @@
     ctx.restore();
   }
 
+  function drawPlayer(p) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+
+    // Ground glow halo for clear visibility
+    const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, p.radius + 12);
+    halo.addColorStop(0, "rgba(56, 189, 248, 0.35)");
+    halo.addColorStop(1, "rgba(56, 189, 248, 0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, 0, p.radius + 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(p.angle);
+
+    // Shoulders / stealth suit torso
+    ctx.fillStyle = "#0284c7";
+    ctx.strokeStyle = "#e0f2fe";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(-2, 0, p.radius * 0.72, p.radius * 1.05, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Head / helmet
+    ctx.fillStyle = "#0f172a";
+    ctx.strokeStyle = "#7dd3fc";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(1, 0, p.radius * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing tactical visor
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.arc(3, 0, p.radius * 0.42, -0.75, 0.75);
+    ctx.lineTo(3, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Forward direction chevron
+    ctx.strokeStyle = "#e0f2fe";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(p.radius + 1, -4);
+    ctx.lineTo(p.radius + 6, 0);
+    ctx.lineTo(p.radius + 1, 4);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
     drawFloors();
@@ -587,14 +665,7 @@
       );
     }
 
-    drawEntity(
-      player.x,
-      player.y,
-      player.radius,
-      player.angle,
-      "#38bdf8",
-      "#e0f2fe"
-    );
+    drawPlayer(player);
   }
 
   let lastTime = performance.now();
