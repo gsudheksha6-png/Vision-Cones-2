@@ -513,14 +513,67 @@
     const dy = entity.y - nearestY;
     const distSq = dx * dx + dy * dy;
 
-    if (distSq < entity.radius * entity.radius) {
+    if (distSq >= entity.radius * entity.radius) return;
+
+    if (distSq > 0.00001) {
       const dist = Math.sqrt(distSq);
-      if (dist > 0.0001) {
-        const overlap = entity.radius - dist;
-        entity.x += (dx / dist) * overlap;
-        entity.y += (dy / dist) * overlap;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const overlap = entity.radius - dist;
+      entity.x += nx * overlap;
+      entity.y += ny * overlap;
+
+      // Cancel only the velocity component pushing into the wall for crisp diagonal sliding
+      if (typeof entity.vx === "number" && typeof entity.vy === "number") {
+        const vn = entity.vx * nx + entity.vy * ny;
+        if (vn < 0) {
+          entity.vx -= vn * nx;
+          entity.vy -= vn * ny;
+        }
+      }
+    } else {
+      // Fallback when center is inside the rect: push out along shallowest axis
+      const left = entity.x - rect.x;
+      const right = rect.x + rect.w - entity.x;
+      const top = entity.y - rect.y;
+      const bottom = rect.y + rect.h - entity.y;
+      const minOverlap = Math.min(left, right, top, bottom);
+
+      if (minOverlap === left) {
+        entity.x = rect.x - entity.radius;
+        if (typeof entity.vx === "number" && entity.vx > 0) entity.vx = 0;
+      } else if (minOverlap === right) {
+        entity.x = rect.x + rect.w + entity.radius;
+        if (typeof entity.vx === "number" && entity.vx < 0) entity.vx = 0;
+      } else if (minOverlap === top) {
+        entity.y = rect.y - entity.radius;
+        if (typeof entity.vy === "number" && entity.vy > 0) entity.vy = 0;
       } else {
-        entity.x += entity.radius;
+        entity.y = rect.y + rect.h + entity.radius;
+        if (typeof entity.vy === "number" && entity.vy < 0) entity.vy = 0;
+      }
+    }
+  }
+
+  function moveAndCollidePlayer(dt) {
+    const totalDx = player.vx * dt;
+    const totalDy = player.vy * dt;
+    const moveDist = Math.hypot(totalDx, totalDy);
+    const maxStep = player.radius * 0.4;
+    const steps = Math.max(1, Math.ceil(moveDist / maxStep));
+    const stepDt = dt / steps;
+
+    for (let s = 0; s < steps; s++) {
+      player.x += player.vx * stepDt;
+      player.y += player.vy * stepDt;
+
+      // Two relaxation passes resolve corner contacts accurately
+      for (let pass = 0; pass < 2; pass++) {
+        for (const wall of walls) {
+          resolveCircleRect(player, wall);
+        }
+        player.x = clamp(player.x, WALL_T + player.radius, WIDTH - WALL_T - player.radius);
+        player.y = clamp(player.y, WALL_T + player.radius, HEIGHT - WALL_T - player.radius);
       }
     }
   }
@@ -558,17 +611,7 @@
       }
     }
 
-    player.x += player.vx * dt;
-    player.y += player.vy * dt;
-
-    // Resolve collisions against solid walls
-    for (const wall of walls) {
-      resolveCircleRect(player, wall);
-    }
-
-    // Hard clamp inside playable canvas bounds
-    player.x = clamp(player.x, WALL_T + player.radius, WIDTH - WALL_T - player.radius);
-    player.y = clamp(player.y, WALL_T + player.radius, HEIGHT - WALL_T - player.radius);
+    moveAndCollidePlayer(dt);
 
     player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
 
