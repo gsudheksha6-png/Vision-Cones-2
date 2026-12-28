@@ -112,22 +112,28 @@
         {
           x: 500,
           y: 72,
-          radius: 14,
+          radius: 15,
           baseAngle: Math.PI / 2,
           sweepRange: 0.9,
           sweepSpeed: 0.85,
           visionRange: 195,
           visionFov: Math.PI / 3.4,
+          patrolArea: { x: 405, y: 40, w: 190, h: 64 },
+          patrolSpeed: 55,
+          patrolAxis: "x",
         },
         {
           x: 710,
           y: 280,
-          radius: 14,
+          radius: 15,
           baseAngle: Math.PI,
           sweepRange: 0.8,
           sweepSpeed: 1.05,
           visionRange: 185,
           visionFov: Math.PI / 3.6,
+          patrolArea: { x: 645, y: 215, w: 130, h: 130 },
+          patrolSpeed: 48,
+          patrolAxis: "y",
         },
       ],
     },
@@ -137,32 +143,41 @@
         {
           x: 270,
           y: 280,
-          radius: 14,
+          radius: 15,
           baseAngle: 0,
           sweepRange: 1.0,
           sweepSpeed: 1.0,
           visionRange: 175,
           visionFov: Math.PI / 3.5,
+          patrolArea: { x: 205, y: 185, w: 130, h: 190 },
+          patrolSpeed: 56,
+          patrolAxis: "y",
         },
         {
           x: 500,
           y: 72,
-          radius: 14,
+          radius: 15,
           baseAngle: Math.PI / 2,
           sweepRange: 1.05,
           sweepSpeed: 1.15,
           visionRange: 205,
           visionFov: Math.PI / 3.2,
+          patrolArea: { x: 405, y: 40, w: 190, h: 64 },
+          patrolSpeed: 68,
+          patrolAxis: "x",
         },
         {
           x: 710,
           y: 470,
-          radius: 14,
+          radius: 15,
           baseAngle: -Math.PI * 0.75,
           sweepRange: 0.85,
           sweepSpeed: 1.2,
           visionRange: 190,
           visionFov: Math.PI / 3.5,
+          patrolArea: { x: 640, y: 405, w: 135, h: 110 },
+          patrolSpeed: 58,
+          patrolAxis: "x",
         },
       ],
     },
@@ -172,42 +187,54 @@
         {
           x: 270,
           y: 80,
-          radius: 14,
+          radius: 15,
           baseAngle: Math.PI / 2,
           sweepRange: 0.95,
           sweepSpeed: 1.25,
           visionRange: 170,
           visionFov: Math.PI / 3.4,
+          patrolArea: { x: 195, y: 42, w: 155, h: 78 },
+          patrolSpeed: 65,
+          patrolAxis: "x",
         },
         {
           x: 500,
           y: 195,
-          radius: 14,
+          radius: 15,
           baseAngle: Math.PI,
           sweepRange: 1.0,
           sweepSpeed: 1.35,
           visionRange: 195,
           visionFov: Math.PI / 3.2,
+          patrolArea: { x: 410, y: 162, w: 180, h: 66 },
+          patrolSpeed: 72,
+          patrolAxis: "x",
         },
         {
           x: 500,
           y: 495,
-          radius: 14,
+          radius: 15,
           baseAngle: -Math.PI / 2,
           sweepRange: 1.0,
           sweepSpeed: 1.3,
           visionRange: 200,
           visionFov: Math.PI / 3.2,
+          patrolArea: { x: 410, y: 462, w: 180, h: 60 },
+          patrolSpeed: 70,
+          patrolAxis: "x",
         },
         {
           x: 710,
           y: 280,
-          radius: 14,
+          radius: 15,
           baseAngle: 0,
           sweepRange: 1.1,
           sweepSpeed: 1.45,
           visionRange: 195,
           visionFov: Math.PI / 3.2,
+          patrolArea: { x: 645, y: 215, w: 130, h: 130 },
+          patrolSpeed: 66,
+          patrolAxis: "y",
         },
       ],
     },
@@ -227,6 +254,9 @@
 
     guards = level.guards.map((g) => ({
       ...g,
+      originX: g.x,
+      originY: g.y,
+      patrolDir: 1,
       angle: g.baseAngle,
       detected: false,
     }));
@@ -416,6 +446,34 @@
 
     let anyDetected = false;
     for (const guard of guards) {
+      // Patrol back and forth inside the guard's fixed patrol area
+      const area = guard.patrolArea;
+      if (area) {
+        if (guard.patrolAxis === "x") {
+          guard.x += guard.patrolDir * guard.patrolSpeed * dt;
+          const minX = area.x + guard.radius + 4;
+          const maxX = area.x + area.w - guard.radius - 4;
+          if (guard.x >= maxX) {
+            guard.x = maxX;
+            guard.patrolDir = -1;
+          } else if (guard.x <= minX) {
+            guard.x = minX;
+            guard.patrolDir = 1;
+          }
+        } else {
+          guard.y += guard.patrolDir * guard.patrolSpeed * dt;
+          const minY = area.y + guard.radius + 4;
+          const maxY = area.y + area.h - guard.radius - 4;
+          if (guard.y >= maxY) {
+            guard.y = maxY;
+            guard.patrolDir = -1;
+          } else if (guard.y <= minY) {
+            guard.y = minY;
+            guard.patrolDir = 1;
+          }
+        }
+      }
+
       guard.angle =
         guard.baseAngle + Math.sin(simTime * guard.sweepSpeed) * guard.sweepRange;
       guard.detected = isPointInCone(
@@ -618,9 +676,95 @@
     ctx.restore();
   }
 
+  function drawPatrolAreas() {
+    ctx.save();
+    for (const guard of guards) {
+      if (!guard.patrolArea) continue;
+      const area = guard.patrolArea;
+      ctx.fillStyle = guard.detected
+        ? "rgba(239, 68, 68, 0.08)"
+        : "rgba(245, 158, 11, 0.045)";
+      ctx.fillRect(area.x, area.y, area.w, area.h);
+
+      ctx.strokeStyle = guard.detected
+        ? "rgba(239, 68, 68, 0.38)"
+        : "rgba(245, 158, 11, 0.24)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([5, 5]);
+      ctx.strokeRect(area.x + 0.5, area.y + 0.5, area.w - 1, area.h - 1);
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  function drawGuard(g) {
+    ctx.save();
+    ctx.translate(g.x, g.y);
+
+    // Ground alert ring
+    const accent = g.detected ? "239, 68, 68" : "245, 158, 11";
+    ctx.fillStyle = `rgba(${accent}, 0.14)`;
+    ctx.strokeStyle = `rgba(${accent}, 0.55)`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, g.radius + 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.rotate(g.angle);
+
+    // Angular heavy armor torso/shoulders (visually distinct from player)
+    ctx.fillStyle = g.detected ? "#991b1b" : "#b45309";
+    ctx.strokeStyle = g.detected ? "#fecaca" : "#fde68a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-g.radius * 0.72, -g.radius * 1.0, g.radius * 1.35, g.radius * 2.0, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Tactical helmet block
+    ctx.fillStyle = "#1e293b";
+    ctx.strokeStyle = g.detected ? "#f87171" : "#fbbf24";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(1, 0, g.radius * 0.58, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Dual-optic visor eyes
+    ctx.fillStyle = g.detected ? "#ff4d4d" : "#fcd34d";
+    ctx.beginPath();
+    ctx.arc(6, -3.5, 2.2, 0, Math.PI * 2);
+    ctx.arc(6, 3.5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Directional sight pointer
+    ctx.fillStyle = g.detected ? "#fecaca" : "#fde68a";
+    ctx.beginPath();
+    ctx.moveTo(g.radius + 9, 0);
+    ctx.lineTo(g.radius + 2, -4.5);
+    ctx.lineTo(g.radius + 2, 4.5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+
+    // Floating alert icon when player is detected
+    if (g.detected) {
+      ctx.save();
+      ctx.fillStyle = "#ef4444";
+      ctx.font = "800 16px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("!", g.x, g.y - g.radius - 10);
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
     drawFloors();
+    drawPatrolAreas();
 
     // Player vision cone
     drawVisionCone(
@@ -655,14 +799,7 @@
     drawWalls();
 
     for (const guard of guards) {
-      drawEntity(
-        guard.x,
-        guard.y,
-        guard.radius,
-        guard.angle,
-        guard.detected ? "#ef4444" : "#f59e0b",
-        guard.detected ? "#fecaca" : "#fde68a"
-      );
+      drawGuard(guard);
     }
 
     drawPlayer(player);
