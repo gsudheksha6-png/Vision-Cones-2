@@ -108,6 +108,14 @@ body {
   border: 1px solid rgba(56, 189, 248, 0.35);
 }
 
+.objective-text {
+  font-size: 0.78rem;
+  color: #93c5fd;
+  letter-spacing: 0.02em;
+  border-left: 1px solid #334155;
+  padding-left: 10px;
+}
+
 .hud-btn {
   appearance: none;
   background: #1a2436;

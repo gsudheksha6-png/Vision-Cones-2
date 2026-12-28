@@ -3,6 +3,7 @@
   const ctx = canvas.getContext("2d");
   const statusBadge = document.getElementById("status-badge");
   const levelBadge = document.getElementById("level-badge");
+  const objectiveText = document.getElementById("objective-text");
   const hudRestartBtn = document.getElementById("hud-restart-btn");
   const hudMenuBtn = document.getElementById("hud-menu-btn");
 
@@ -35,6 +36,7 @@
   let simTime = 0;
   let alertFlash = 0;
   let dangerLevel = 0;
+  let wasSpottedThisRun = false;
 
   const keys = new Set();
   const mouse = { x: WIDTH / 2, y: HEIGHT / 2 };
@@ -309,8 +311,13 @@
     simTime = 0;
     alertFlash = 0;
     dangerLevel = 0;
+    wasSpottedThisRun = false;
     keys.clear();
     levelBadge.textContent = `LVL ${currentLevel + 1}`;
+    objectiveText.textContent =
+      currentLevel === 0
+        ? "Objective: Reach the exit without entering guard vision"
+        : `Objective: Reach Extraction (${level.name})`;
     levelCards.forEach((card) => {
       card.classList.toggle("active", Number(card.dataset.level) === currentLevel);
     });
@@ -524,6 +531,7 @@
 
   function onPlayerDetected(guardIndex, guard, result) {
     alertFlash = 1;
+    wasSpottedThisRun = true;
     canvas.dispatchEvent(
       new CustomEvent("visioncones:detected", {
         detail: {
@@ -745,10 +753,22 @@
       gameState = "complete";
       keys.clear();
       const isLast = currentLevel === levels.length - 1;
-      completeSubtitle.textContent = isLast
-        ? "All sectors cleared! You completed Vision Cones."
-        : `Completed Level ${currentLevel + 1}: ${levels[currentLevel].name}.`;
-      nextLevelBtn.textContent = isLast ? "Play Again (Lvl 1)" : "Next Level";
+      if (isLast) {
+        completeSubtitle.textContent = wasSpottedThisRun
+          ? "All sectors cleared! Try a flawless undetected run next."
+          : "All sectors cleared completely undetected! You completed Vision Cones.";
+        nextLevelBtn.textContent = "Play Again (Lvl 1)";
+      } else if (currentLevel === 0) {
+        completeSubtitle.textContent = wasSpottedThisRun
+          ? "Exit reached! Next time try avoiding guard vision completely."
+          : "Level 1 Complete! You reached the exit without entering guard vision.";
+        nextLevelBtn.textContent = "Proceed to Level 2";
+      } else {
+        completeSubtitle.textContent = wasSpottedThisRun
+          ? `Exit reached on Level ${currentLevel + 1}: ${levels[currentLevel].name}.`
+          : `Level ${currentLevel + 1} (${levels[currentLevel].name}) cleared undetected!`;
+        nextLevelBtn.textContent = `Proceed to Level ${currentLevel + 2}`;
+      }
       showOverlay(levelCompletePanel);
       statusBadge.textContent = "EXTRACTED";
       statusBadge.className = "status safe";
