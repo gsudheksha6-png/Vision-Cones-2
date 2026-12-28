@@ -29,6 +29,7 @@
   let currentLevel = 0;
   let simTime = 0;
   let alertFlash = 0;
+  let dangerLevel = 0;
 
   const keys = new Set();
   const mouse = { x: WIDTH / 2, y: HEIGHT / 2 };
@@ -99,6 +100,8 @@
     vy: 0,
     radius: 13,
     maxSpeed: 230,
+    sneakSpeed: 120,
+    sneaking: false,
     accel: 1600,
     friction: 14,
     angle: 0,
@@ -260,6 +263,7 @@
     player.y = HEIGHT / 2;
     player.vx = 0;
     player.vy = 0;
+    player.sneaking = false;
     player.angle = 0;
 
     guards = level.guards.map((g) => ({
@@ -277,6 +281,7 @@
 
     simTime = 0;
     alertFlash = 0;
+    dangerLevel = 0;
     keys.clear();
     levelBadge.textContent = `LVL ${currentLevel + 1}`;
     levelCards.forEach((card) => {
@@ -443,18 +448,42 @@
     const dy = target.y - guard.y;
     const distance = Math.hypot(dx, dy);
 
-    if (distance > guard.visionRange) {
-      return { visible: false, distance, angleDiff: Math.PI };
-    }
+    // Sneaking slightly reduces effective detection distance to reward stealth
+    const effectiveRange = target.sneaking
+      ? guard.visionRange * 0.88
+      : guard.visionRange;
 
     const angleToTarget = Math.atan2(dy, dx);
     const angleDiff = Math.abs(normalizeAngle(angleToTarget - guard.angle));
-    if (angleDiff > guard.visionFov / 2) {
-      return { visible: false, distance, angleDiff };
+
+    const unobstructed =
+      distance <= effectiveRange + 65 &&
+      hasLineOfSight(guard.x, guard.y, target.x, target.y);
+
+    // Compute proximity danger (0..1) when approaching an unobstructed cone
+    let proximity = 0;
+    if (unobstructed) {
+      const distFactor = clamp(
+        1 - Math.max(0, distance - effectiveRange * 0.6) / (effectiveRange * 0.4 + 65),
+        0,
+        1
+      );
+      const halfFov = guard.visionFov / 2;
+      const angleMargin = 0.42;
+      const angleFactor = clamp(
+        1 - Math.max(0, angleDiff - halfFov) / angleMargin,
+        0,
+        1
+      );
+      proximity = distFactor * angleFactor;
     }
 
-    const unobstructed = hasLineOfSight(guard.x, guard.y, target.x, target.y);
-    return { visible: unobstructed, distance, angleDiff };
+    const visible =
+      distance <= effectiveRange &&
+      angleDiff <= guard.visionFov / 2 &&
+      unobstructed;
+
+    return { visible, distance, angleDiff, proximity };
   }
 
   function onPlayerDetected(guardIndex, guard, result) {
@@ -501,6 +530,9 @@
 
     simTime += dt;
 
+    player.sneaking = keys.has("shift");
+    const currentMaxSpeed = player.sneaking ? player.sneakSpeed : player.maxSpeed;
+
     let moveX = 0;
     let moveY = 0;
 
@@ -511,8 +543,8 @@
 
     if (moveX !== 0 || moveY !== 0) {
       const length = Math.hypot(moveX, moveY);
-      const targetVx = (moveX / length) * player.maxSpeed;
-      const targetVy = (moveY / length) * player.maxSpeed;
+      const targetVx = (moveX / length) * currentMaxSpeed;
+      const targetVy = (moveY / length) * currentMaxSpeed;
       const blend = Math.min(1, (player.accel / player.maxSpeed) * dt);
       player.vx += (targetVx - player.vx) * blend;
       player.vy += (targetVy - player.vy) * blend;
@@ -541,6 +573,7 @@
     player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
 
     let anyDetected = false;
+    let maxProximity = 0;
     guards.forEach((guard, index) => {
       // Patrol back and forth inside the guard's fixed patrol area
       const area = guard.patrolArea;
@@ -595,12 +628,17 @@
       const wasDetected = guard.detected;
       const detection = checkGuardDetection(guard, player);
       guard.detected = detection.visible;
+      if (detection.proximity > maxProximity) {
+        maxProximity = detection.proximity;
+      }
 
       if (guard.detected && !wasDetected) {
         onPlayerDetected(index, guard, detection);
       }
       if (guard.detected) anyDetected = true;
     });
+
+    dangerLevel = anyDetected ? 1 : maxProximity;
 
     if (alertFlash > 0) {
       alertFlash = Math.max(0, alertFlash - dt * 2.4);
@@ -609,6 +647,9 @@
     if (anyDetected) {
       statusBadge.textContent = "DETECTED";
       statusBadge.className = "status alert";
+    } else if (dangerLevel > 0.25) {
+      statusBadge.textContent = "CAUTION";
+      statusBadge.className = "status caution";
     } else {
       statusBadge.textContent = "CLEAR";
       statusBadge.className = "status safe";
