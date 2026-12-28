@@ -3,17 +3,77 @@
   const ctx = canvas.getContext("2d");
   const statusBadge = document.getElementById("status-badge");
 
-  const WIDTH = canvas.width;
-  const HEIGHT = canvas.height;
+  const WIDTH = canvas.width; // 960
+  const HEIGHT = canvas.height; // 560
   const GRID_SIZE = 40;
+  const WALL_T = 20;
 
   const keys = new Set();
   const mouse = { x: WIDTH / 2, y: HEIGHT / 2 };
 
+  // Clearly defined floor zones (rooms & corridors)
+  const zones = [
+    { x: 20, y: 20, w: 140, h: 520, type: "spawn", label: "ENTRY" },
+    { x: 160, y: 20, w: 220, h: 120, type: "corridor", label: "NORTH CORRIDOR" },
+    { x: 160, y: 420, w: 220, h: 120, type: "corridor", label: "SOUTH CORRIDOR" },
+    { x: 160, y: 140, w: 220, h: 280, type: "room", label: "WEST HALL" },
+    { x: 380, y: 20, w: 240, h: 520, type: "central", label: "CENTRAL ATRIUM" },
+    { x: 620, y: 20, w: 180, h: 160, type: "room", label: "SECURITY NORTH" },
+    { x: 620, y: 180, w: 180, h: 200, type: "corridor", label: "EAST PASSAGE" },
+    { x: 620, y: 380, w: 180, h: 160, type: "room", label: "SECURITY SOUTH" },
+    { x: 800, y: 20, w: 140, h: 520, type: "exit", label: "EXTRACTION" },
+  ];
+
+  // Outer perimeter + interior stealth walls and cover blocks
+  const walls = [
+    // Outer boundary
+    { x: 0, y: 0, w: WIDTH, h: WALL_T },
+    { x: 0, y: HEIGHT - WALL_T, w: WIDTH, h: WALL_T },
+    { x: 0, y: WALL_T, w: WALL_T, h: HEIGHT - WALL_T * 2 },
+    { x: WIDTH - WALL_T, y: WALL_T, w: WALL_T, h: HEIGHT - WALL_T * 2 },
+
+    // Entry zone dividers (with north, center, south doorways)
+    { x: 160, y: 20, w: 18, h: 50 },
+    { x: 160, y: 140, w: 18, h: 90 },
+    { x: 160, y: 330, w: 18, h: 90 },
+    { x: 160, y: 490, w: 18, h: 50 },
+
+    // West hall corridor walls
+    { x: 178, y: 140, w: 110, h: 18 },
+    { x: 178, y: 402, w: 110, h: 18 },
+
+    // Divider between West Hall and Central Atrium
+    { x: 370, y: 20, w: 18, h: 40 },
+    { x: 370, y: 140, w: 18, h: 100 },
+    { x: 370, y: 320, w: 18, h: 100 },
+    { x: 370, y: 500, w: 18, h: 40 },
+
+    // Central atrium cover pillars
+    { x: 465, y: 110, w: 70, h: 36 },
+    { x: 465, y: 245, w: 70, h: 70 },
+    { x: 465, y: 414, w: 70, h: 36 },
+
+    // Divider between Central Atrium and Security Wing
+    { x: 610, y: 20, w: 18, h: 60 },
+    { x: 610, y: 165, w: 18, h: 75 },
+    { x: 610, y: 320, w: 18, h: 75 },
+    { x: 610, y: 480, w: 18, h: 60 },
+
+    // East passage horizontal walls
+    { x: 628, y: 180, w: 92, h: 18 },
+    { x: 628, y: 362, w: 92, h: 18 },
+
+    // Security Wing to Extraction dividers
+    { x: 792, y: 20, w: 18, h: 70 },
+    { x: 792, y: 170, w: 18, h: 65 },
+    { x: 792, y: 325, w: 18, h: 65 },
+    { x: 792, y: 470, w: 18, h: 70 },
+  ];
+
   const player = {
-    x: 100,
+    x: 86,
     y: HEIGHT / 2,
-    radius: 14,
+    radius: 13,
     speed: 220,
     angle: 0,
     visionRange: 210,
@@ -22,26 +82,26 @@
 
   const guards = [
     {
-      x: 520,
-      y: 160,
-      radius: 15,
+      x: 500,
+      y: 72,
+      radius: 14,
       angle: Math.PI / 2,
       baseAngle: Math.PI / 2,
       sweepRange: 0.9,
-      sweepSpeed: 0.9,
-      visionRange: 220,
+      sweepSpeed: 0.85,
+      visionRange: 195,
       visionFov: Math.PI / 3.4,
       detected: false,
     },
     {
-      x: 720,
-      y: 380,
-      radius: 15,
-      angle: -Math.PI * 0.75,
-      baseAngle: -Math.PI * 0.75,
-      sweepRange: 0.75,
-      sweepSpeed: 1.15,
-      visionRange: 200,
+      x: 710,
+      y: 280,
+      radius: 14,
+      angle: Math.PI,
+      baseAngle: Math.PI,
+      sweepRange: 0.8,
+      sweepSpeed: 1.05,
+      visionRange: 185,
       visionFov: Math.PI / 3.6,
       detected: false,
     },
@@ -88,6 +148,25 @@
     return Math.max(min, Math.min(max, value));
   }
 
+  function resolveCircleRect(entity, rect) {
+    const nearestX = clamp(entity.x, rect.x, rect.x + rect.w);
+    const nearestY = clamp(entity.y, rect.y, rect.y + rect.h);
+    const dx = entity.x - nearestX;
+    const dy = entity.y - nearestY;
+    const distSq = dx * dx + dy * dy;
+
+    if (distSq < entity.radius * entity.radius) {
+      const dist = Math.sqrt(distSq);
+      if (dist > 0.0001) {
+        const overlap = entity.radius - dist;
+        entity.x += (dx / dist) * overlap;
+        entity.y += (dy / dist) * overlap;
+      } else {
+        entity.x += entity.radius;
+      }
+    }
+  }
+
   function update(dt, elapsed) {
     let moveX = 0;
     let moveY = 0;
@@ -103,8 +182,10 @@
       player.y += (moveY / length) * player.speed * dt;
     }
 
-    player.x = clamp(player.x, player.radius, WIDTH - player.radius);
-    player.y = clamp(player.y, player.radius, HEIGHT - player.radius);
+    for (const wall of walls) {
+      resolveCircleRect(player, wall);
+    }
+
     player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
 
     let anyDetected = false;
@@ -132,20 +213,90 @@
     }
   }
 
-  function drawGrid() {
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
-    ctx.lineWidth = 1;
+  function drawFloors() {
+    const palette = {
+      spawn: "#0f1e2e",
+      corridor: "#111927",
+      room: "#0e1522",
+      central: "#131c2b",
+      exit: "#0f241f",
+    };
 
-    ctx.beginPath();
-    for (let x = 0; x <= WIDTH; x += GRID_SIZE) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, HEIGHT);
+    for (const zone of zones) {
+      ctx.fillStyle = palette[zone.type] || "#0e1522";
+      ctx.fillRect(zone.x, zone.y, zone.w, zone.h);
+
+      // Subtle zone border
+      ctx.strokeStyle =
+        zone.type === "exit"
+          ? "rgba(16, 185, 129, 0.25)"
+          : zone.type === "spawn"
+          ? "rgba(56, 189, 248, 0.22)"
+          : "rgba(148, 163, 184, 0.08)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(zone.x + 0.5, zone.y + 0.5, zone.w - 1, zone.h - 1);
+
+      // Subtle floor label
+      ctx.save();
+      ctx.fillStyle =
+        zone.type === "exit"
+          ? "rgba(52, 211, 153, 0.28)"
+          : zone.type === "spawn"
+          ? "rgba(56, 189, 248, 0.25)"
+          : "rgba(148, 163, 184, 0.16)";
+      ctx.font = "600 11px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(zone.label, zone.x + zone.w / 2, zone.y + 18);
+      ctx.restore();
     }
-    for (let y = 0; y <= HEIGHT; y += GRID_SIZE) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(WIDTH, y);
+
+    // Fine floor grid overlay
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.055)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = WALL_T; x < WIDTH - WALL_T; x += GRID_SIZE) {
+      ctx.moveTo(x, WALL_T);
+      ctx.lineTo(x, HEIGHT - WALL_T);
+    }
+    for (let y = WALL_T; y < HEIGHT - WALL_T; y += GRID_SIZE) {
+      ctx.moveTo(WALL_T, y);
+      ctx.lineTo(WIDTH - WALL_T, y);
     }
     ctx.stroke();
+
+    // Extraction pad marker
+    ctx.save();
+    ctx.strokeStyle = "rgba(16, 185, 129, 0.5)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(835, HEIGHT / 2 - 42, 74, 84);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(16, 185, 129, 0.1)";
+    ctx.fillRect(835, HEIGHT / 2 - 42, 74, 84);
+    ctx.restore();
+  }
+
+  function drawWalls() {
+    for (const wall of walls) {
+      // Soft drop shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+      ctx.fillRect(wall.x + 4, wall.y + 5, wall.w, wall.h);
+
+      // Wall body
+      ctx.fillStyle = "#1f2937";
+      ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+
+      // Top bevel highlight
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(wall.x, wall.y, wall.w, 3);
+      ctx.fillRect(wall.x, wall.y, 3, wall.h);
+
+      // Outline
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(wall.x + 0.5, wall.y + 0.5, wall.w - 1, wall.h - 1);
+    }
   }
 
   function drawVisionCone(x, y, angle, range, fov, fillStyle, strokeStyle) {
@@ -178,7 +329,6 @@
     ctx.strokeStyle = strokeColor;
     ctx.stroke();
 
-    // Direction indicator
     ctx.beginPath();
     ctx.moveTo(radius * 0.4, 0);
     ctx.lineTo(radius + 6, 0);
@@ -191,7 +341,7 @@
 
   function render() {
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    drawGrid();
+    drawFloors();
 
     // Player vision cone
     drawVisionCone(
@@ -200,8 +350,8 @@
       player.angle,
       player.visionRange,
       player.visionFov,
-      "rgba(56, 189, 248, 0.16)",
-      "rgba(56, 189, 248, 0.45)"
+      "rgba(56, 189, 248, 0.14)",
+      "rgba(56, 189, 248, 0.4)"
     );
 
     // Guard vision cones
@@ -223,7 +373,8 @@
       );
     }
 
-    // Draw guards
+    drawWalls();
+
     for (const guard of guards) {
       drawEntity(
         guard.x,
@@ -235,7 +386,6 @@
       );
     }
 
-    // Draw player
     drawEntity(
       player.x,
       player.y,

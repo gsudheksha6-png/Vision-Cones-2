@@ -91,13 +91,20 @@ body {
   border-radius: 12px;
   padding: 12px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
 }
 
 #gameCanvas {
   display: block;
   width: 100%;
+  max-width: 960px;
+  max-height: calc(100vh - 130px);
+  aspect-ratio: 960 / 560;
   height: auto;
   border-radius: 6px;
-  background: #0d1321;
+  background: #0a0f1a;
   cursor: crosshair;
 }
