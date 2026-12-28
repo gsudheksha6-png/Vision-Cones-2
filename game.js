@@ -28,6 +28,7 @@
   let gameState = "menu"; // "menu" | "playing"
   let currentLevel = 0;
   let simTime = 0;
+  let alertFlash = 0;
 
   const keys = new Set();
   const mouse = { x: WIDTH / 2, y: HEIGHT / 2 };
@@ -262,6 +263,7 @@
     }));
 
     simTime = 0;
+    alertFlash = 0;
     keys.clear();
     levelBadge.textContent = `LVL ${currentLevel + 1}`;
     levelCards.forEach((card) => {
@@ -423,17 +425,39 @@
     return hit.dist >= dist - 2;
   }
 
-  function isPointInCone(originX, originY, dirAngle, range, fov, targetX, targetY) {
-    const dx = targetX - originX;
-    const dy = targetY - originY;
+  function checkGuardDetection(guard, target) {
+    const dx = target.x - guard.x;
+    const dy = target.y - guard.y;
     const distance = Math.hypot(dx, dy);
-    if (distance > range) return false;
+
+    if (distance > guard.visionRange) {
+      return { visible: false, distance, angleDiff: Math.PI };
+    }
 
     const angleToTarget = Math.atan2(dy, dx);
-    const diff = Math.abs(normalizeAngle(angleToTarget - dirAngle));
-    if (diff > fov / 2) return false;
+    const angleDiff = Math.abs(normalizeAngle(angleToTarget - guard.angle));
+    if (angleDiff > guard.visionFov / 2) {
+      return { visible: false, distance, angleDiff };
+    }
 
-    return hasLineOfSight(originX, originY, targetX, targetY);
+    const unobstructed = hasLineOfSight(guard.x, guard.y, target.x, target.y);
+    return { visible: unobstructed, distance, angleDiff };
+  }
+
+  function onPlayerDetected(guardIndex, guard, result) {
+    alertFlash = 1;
+    canvas.dispatchEvent(
+      new CustomEvent("visioncones:detected", {
+        detail: {
+          level: currentLevel + 1,
+          guardIndex,
+          distance: Math.round(result.distance),
+          angleDiff: Number(result.angleDiff.toFixed(3)),
+          guardX: guard.x,
+          guardY: guard.y,
+        },
+      })
+    );
   }
 
   function clamp(value, min, max) {
@@ -504,7 +528,7 @@
     player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
 
     let anyDetected = false;
-    for (const guard of guards) {
+    guards.forEach((guard, index) => {
       // Patrol back and forth inside the guard's fixed patrol area
       const area = guard.patrolArea;
       if (area) {
@@ -535,16 +559,19 @@
 
       guard.angle =
         guard.baseAngle + Math.sin(simTime * guard.sweepSpeed) * guard.sweepRange;
-      guard.detected = isPointInCone(
-        guard.x,
-        guard.y,
-        guard.angle,
-        guard.visionRange,
-        guard.visionFov,
-        player.x,
-        player.y
-      );
+
+      const wasDetected = guard.detected;
+      const detection = checkGuardDetection(guard, player);
+      guard.detected = detection.visible;
+
+      if (guard.detected && !wasDetected) {
+        onPlayerDetected(index, guard, detection);
+      }
       if (guard.detected) anyDetected = true;
+    });
+
+    if (alertFlash > 0) {
+      alertFlash = Math.max(0, alertFlash - dt * 2.4);
     }
 
     if (anyDetected) {
@@ -874,10 +901,31 @@
     drawWalls();
 
     for (const guard of guards) {
+      if (guard.detected) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(239, 68, 68, 0.7)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(guard.x, guard.y);
+        ctx.lineTo(player.x, player.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
       drawGuard(guard);
     }
 
     drawPlayer(player);
+
+    // Subtle red screen-edge alert flash on detection event
+    if (alertFlash > 0) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(239, 68, 68, ${alertFlash * 0.75})`;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, WIDTH - 8, HEIGHT - 8);
+      ctx.restore();
+    }
   }
 
   let lastTime = performance.now();
