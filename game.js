@@ -115,8 +115,9 @@
           y: 72,
           radius: 15,
           baseAngle: Math.PI / 2,
-          sweepRange: 0.9,
-          sweepSpeed: 0.85,
+          lookDirections: [Math.PI / 2, Math.PI * 0.85, Math.PI * 0.15],
+          turnSpeed: 1.5,
+          observeDuration: 1.4,
           visionRange: 195,
           visionFov: Math.PI / 3.4,
           patrolArea: { x: 405, y: 40, w: 190, h: 64 },
@@ -128,8 +129,9 @@
           y: 280,
           radius: 15,
           baseAngle: Math.PI,
-          sweepRange: 0.8,
-          sweepSpeed: 1.05,
+          lookDirections: [Math.PI, -Math.PI * 0.72, Math.PI * 0.72],
+          turnSpeed: 1.9,
+          observeDuration: 1.1,
           visionRange: 185,
           visionFov: Math.PI / 3.6,
           patrolArea: { x: 645, y: 215, w: 130, h: 130 },
@@ -146,8 +148,9 @@
           y: 280,
           radius: 15,
           baseAngle: 0,
-          sweepRange: 1.0,
-          sweepSpeed: 1.0,
+          lookDirections: [0, Math.PI / 3, Math.PI, -Math.PI / 3],
+          turnSpeed: 1.75,
+          observeDuration: 1.25,
           visionRange: 175,
           visionFov: Math.PI / 3.5,
           patrolArea: { x: 205, y: 185, w: 130, h: 190 },
@@ -159,8 +162,9 @@
           y: 72,
           radius: 15,
           baseAngle: Math.PI / 2,
-          sweepRange: 1.05,
-          sweepSpeed: 1.15,
+          lookDirections: [Math.PI / 2, Math.PI * 0.9, Math.PI * 0.1],
+          turnSpeed: 2.2,
+          observeDuration: 0.95,
           visionRange: 205,
           visionFov: Math.PI / 3.2,
           patrolArea: { x: 405, y: 40, w: 190, h: 64 },
@@ -172,8 +176,9 @@
           y: 470,
           radius: 15,
           baseAngle: -Math.PI * 0.75,
-          sweepRange: 0.85,
-          sweepSpeed: 1.2,
+          lookDirections: [-Math.PI * 0.75, -Math.PI / 2, Math.PI],
+          turnSpeed: 2.0,
+          observeDuration: 1.35,
           visionRange: 190,
           visionFov: Math.PI / 3.5,
           patrolArea: { x: 640, y: 405, w: 135, h: 110 },
@@ -190,8 +195,9 @@
           y: 80,
           radius: 15,
           baseAngle: Math.PI / 2,
-          sweepRange: 0.95,
-          sweepSpeed: 1.25,
+          lookDirections: [Math.PI / 2, 0.25, Math.PI - 0.25],
+          turnSpeed: 2.1,
+          observeDuration: 0.9,
           visionRange: 170,
           visionFov: Math.PI / 3.4,
           patrolArea: { x: 195, y: 42, w: 155, h: 78 },
@@ -203,8 +209,9 @@
           y: 195,
           radius: 15,
           baseAngle: Math.PI,
-          sweepRange: 1.0,
-          sweepSpeed: 1.35,
+          lookDirections: [Math.PI, -Math.PI / 2, 0, Math.PI / 2],
+          turnSpeed: 2.4,
+          observeDuration: 0.75,
           visionRange: 195,
           visionFov: Math.PI / 3.2,
           patrolArea: { x: 410, y: 162, w: 180, h: 66 },
@@ -216,8 +223,9 @@
           y: 495,
           radius: 15,
           baseAngle: -Math.PI / 2,
-          sweepRange: 1.0,
-          sweepSpeed: 1.3,
+          lookDirections: [-Math.PI / 2, -Math.PI * 0.85, -Math.PI * 0.15],
+          turnSpeed: 1.85,
+          observeDuration: 1.05,
           visionRange: 200,
           visionFov: Math.PI / 3.2,
           patrolArea: { x: 410, y: 462, w: 180, h: 60 },
@@ -229,8 +237,9 @@
           y: 280,
           radius: 15,
           baseAngle: 0,
-          sweepRange: 1.1,
-          sweepSpeed: 1.45,
+          lookDirections: [0, Math.PI / 2, Math.PI, -Math.PI / 2],
+          turnSpeed: 2.6,
+          observeDuration: 0.7,
           visionRange: 195,
           visionFov: Math.PI / 3.2,
           patrolArea: { x: 645, y: 215, w: 130, h: 130 },
@@ -258,7 +267,11 @@
       originX: g.x,
       originY: g.y,
       patrolDir: 1,
-      angle: g.baseAngle,
+      dirIndex: 0,
+      angle: g.lookDirections ? g.lookDirections[0] : g.baseAngle,
+      targetAngle: g.lookDirections ? g.lookDirections[0] : g.baseAngle,
+      observeTimer: g.observeDuration || 1.2,
+      isObserving: true,
       detected: false,
     }));
 
@@ -557,8 +570,27 @@
         }
       }
 
-      guard.angle =
-        guard.baseAngle + Math.sin(simTime * guard.sweepSpeed) * guard.sweepRange;
+      // Smoothly rotate between predefined viewing directions with observation intervals
+      if (guard.lookDirections && guard.lookDirections.length > 0) {
+        if (guard.isObserving) {
+          guard.observeTimer -= dt;
+          if (guard.observeTimer <= 0) {
+            guard.isObserving = false;
+            guard.dirIndex = (guard.dirIndex + 1) % guard.lookDirections.length;
+            guard.targetAngle = guard.lookDirections[guard.dirIndex];
+          }
+        } else {
+          const diff = normalizeAngle(guard.targetAngle - guard.angle);
+          const maxStep = (guard.turnSpeed || 1.6) * dt;
+          if (Math.abs(diff) <= maxStep) {
+            guard.angle = guard.targetAngle;
+            guard.isObserving = true;
+            guard.observeTimer = guard.observeDuration || 1.2;
+          } else {
+            guard.angle = normalizeAngle(guard.angle + Math.sign(diff) * maxStep);
+          }
+        }
+      }
 
       const wasDetected = guard.detected;
       const detection = checkGuardDetection(guard, player);
