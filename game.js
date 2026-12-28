@@ -2,6 +2,7 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
   const statusBadge = document.getElementById("status-badge");
+  const timerBadge = document.getElementById("timer-badge");
   const levelBadge = document.getElementById("level-badge");
   const objectiveText = document.getElementById("objective-text");
   const hudRestartBtn = document.getElementById("hud-restart-btn");
@@ -15,6 +16,9 @@
   const nextLevelBtn = document.getElementById("next-level-btn");
   const replayLevelBtn = document.getElementById("replay-level-btn");
   const completeMenuBtn = document.getElementById("complete-menu-btn");
+  const gameOverPanel = document.getElementById("game-over-panel");
+  const retryLevelBtn = document.getElementById("retry-level-btn");
+  const gameOverMenuBtn = document.getElementById("gameover-menu-btn");
   const menuFeedback = document.getElementById("menu-feedback");
 
   const startBtn = document.getElementById("start-btn");
@@ -37,6 +41,7 @@
   let alertFlash = 0;
   let dangerLevel = 0;
   let wasSpottedThisRun = false;
+  let timeRemaining = null;
 
   const keys = new Set();
   const mouse = { x: WIDTH / 2, y: HEIGHT / 2 };
@@ -209,6 +214,7 @@
     },
     {
       name: "Atrium Sweep",
+      timeLimit: 95,
       walls: level2Walls,
       blockers: [
         {
@@ -406,6 +412,29 @@
 
   let guards = [];
 
+  function formatTime(seconds) {
+    const clamped = Math.max(0, Math.ceil(seconds));
+    const mins = Math.floor(clamped / 60);
+    const secs = clamped % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function updateTimerDisplay() {
+    if (timeRemaining === null) {
+      timerBadge.hidden = true;
+      return;
+    }
+    timerBadge.hidden = false;
+    timerBadge.textContent = formatTime(timeRemaining);
+    if (timeRemaining <= 10) {
+      timerBadge.className = "timer-badge critical";
+    } else if (timeRemaining <= 20) {
+      timerBadge.className = "timer-badge warning";
+    } else {
+      timerBadge.className = "timer-badge";
+    }
+  }
+
   function resetLevel(levelIndex = currentLevel) {
     currentLevel = clamp(levelIndex, 0, levels.length - 1);
     const level = levels[currentLevel];
@@ -437,6 +466,8 @@
     alertFlash = 0;
     dangerLevel = 0;
     wasSpottedThisRun = false;
+    timeRemaining = typeof level.timeLimit === "number" ? level.timeLimit : null;
+    updateTimerDisplay();
     keys.clear();
     levelBadge.textContent = `LVL ${currentLevel + 1}`;
     objectiveText.textContent =
@@ -453,6 +484,7 @@
     instructionsPanel.classList.toggle("hidden", overlayToShow !== instructionsPanel);
     levelSelectPanel.classList.toggle("hidden", overlayToShow !== levelSelectPanel);
     levelCompletePanel.classList.toggle("hidden", overlayToShow !== levelCompletePanel);
+    gameOverPanel.classList.toggle("hidden", overlayToShow !== gameOverPanel);
   }
 
   function startGame() {
@@ -525,6 +557,8 @@
 
   replayLevelBtn.addEventListener("click", startGame);
   completeMenuBtn.addEventListener("click", returnToMenu);
+  retryLevelBtn.addEventListener("click", startGame);
+  gameOverMenuBtn.addEventListener("click", returnToMenu);
 
   resetLevel(0);
 
@@ -761,6 +795,21 @@
     if (gameState !== "playing") return;
 
     simTime += dt;
+
+    if (timeRemaining !== null) {
+      timeRemaining -= dt;
+      updateTimerDisplay();
+      if (timeRemaining <= 0) {
+        timeRemaining = 0;
+        updateTimerDisplay();
+        gameState = "gameover";
+        keys.clear();
+        showOverlay(gameOverPanel);
+        statusBadge.textContent = "TIME UP";
+        statusBadge.className = "status alert";
+        return;
+      }
+    }
 
     player.sneaking = keys.has("shift");
     const currentMaxSpeed = player.sneaking ? player.sneakSpeed : player.maxSpeed;
