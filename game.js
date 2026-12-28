@@ -366,6 +366,63 @@
     return angle;
   }
 
+  function rayRectIntersect(ox, oy, dx, dy, rect) {
+    let tmin = -Infinity;
+    let tmax = Infinity;
+
+    if (Math.abs(dx) > 1e-8) {
+      const tx1 = (rect.x - ox) / dx;
+      const tx2 = (rect.x + rect.w - ox) / dx;
+      tmin = Math.max(tmin, Math.min(tx1, tx2));
+      tmax = Math.min(tmax, Math.max(tx1, tx2));
+    } else if (ox < rect.x || ox > rect.x + rect.w) {
+      return null;
+    }
+
+    if (Math.abs(dy) > 1e-8) {
+      const ty1 = (rect.y - oy) / dy;
+      const ty2 = (rect.y + rect.h - oy) / dy;
+      tmin = Math.max(tmin, Math.min(ty1, ty2));
+      tmax = Math.min(tmax, Math.max(ty1, ty2));
+    } else if (oy < rect.y || oy > rect.y + rect.h) {
+      return null;
+    }
+
+    if (tmax >= Math.max(tmin, 0)) {
+      return tmin >= 0 ? tmin : tmax;
+    }
+    return null;
+  }
+
+  function castRay(ox, oy, angle, maxDist) {
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    let closest = maxDist;
+
+    for (const wall of walls) {
+      const t = rayRectIntersect(ox, oy, dx, dy, wall);
+      if (t !== null && t < closest) {
+        closest = t;
+      }
+    }
+
+    return {
+      x: ox + dx * closest,
+      y: oy + dy * closest,
+      dist: closest,
+    };
+  }
+
+  function hasLineOfSight(x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 1e-4) return true;
+    const angle = Math.atan2(dy, dx);
+    const hit = castRay(x1, y1, angle, dist);
+    return hit.dist >= dist - 2;
+  }
+
   function isPointInCone(originX, originY, dirAngle, range, fov, targetX, targetY) {
     const dx = targetX - originX;
     const dy = targetY - originY;
@@ -374,7 +431,9 @@
 
     const angleToTarget = Math.atan2(dy, dx);
     const diff = Math.abs(normalizeAngle(angleToTarget - dirAngle));
-    return diff <= fov / 2;
+    if (diff > fov / 2) return false;
+
+    return hasLineOfSight(originX, originY, targetX, targetY);
   }
 
   function clamp(value, min, max) {
@@ -583,20 +642,30 @@
     }
   }
 
-  function drawVisionCone(x, y, angle, range, fov, fillStyle, strokeStyle) {
+  function drawVisionCone(x, y, angle, range, fov, rgb, edgeAlpha) {
+    const steps = 42;
     const startAngle = angle - fov / 2;
-    const endAngle = angle + fov / 2;
 
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.arc(x, y, range, startAngle, endAngle);
+    for (let i = 0; i <= steps; i++) {
+      const rayAngle = startAngle + (fov * i) / steps;
+      const hit = castRay(x, y, rayAngle, range);
+      ctx.lineTo(hit.x, hit.y);
+    }
     ctx.closePath();
 
-    ctx.fillStyle = fillStyle;
+    // Smooth radial gradient overlay fading outward
+    const grad = ctx.createRadialGradient(x, y, 8, x, y, range);
+    grad.addColorStop(0, `rgba(${rgb}, ${edgeAlpha + 0.16})`);
+    grad.addColorStop(0.65, `rgba(${rgb}, ${edgeAlpha})`);
+    grad.addColorStop(1, `rgba(${rgb}, 0.03)`);
+
+    ctx.fillStyle = grad;
     ctx.fill();
 
-    ctx.strokeStyle = strokeStyle;
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = `rgba(${rgb}, ${Math.min(0.85, edgeAlpha + 0.35)})`;
+    ctx.lineWidth = 1.4;
     ctx.stroke();
   }
 
@@ -773,27 +842,33 @@
       player.angle,
       player.visionRange,
       player.visionFov,
-      "rgba(56, 189, 248, 0.14)",
-      "rgba(56, 189, 248, 0.4)"
+      "56, 189, 248",
+      0.14
     );
 
-    // Guard vision cones
+    // Guard vision cones (rotate with each guard's facing direction)
     for (const guard of guards) {
-      const fill = guard.detected
-        ? "rgba(239, 68, 68, 0.28)"
-        : "rgba(245, 158, 11, 0.18)";
-      const stroke = guard.detected
-        ? "rgba(239, 68, 68, 0.7)"
-        : "rgba(245, 158, 11, 0.5)";
-      drawVisionCone(
-        guard.x,
-        guard.y,
-        guard.angle,
-        guard.visionRange,
-        guard.visionFov,
-        fill,
-        stroke
-      );
+      if (guard.detected) {
+        drawVisionCone(
+          guard.x,
+          guard.y,
+          guard.angle,
+          guard.visionRange,
+          guard.visionFov,
+          "239, 68, 68",
+          0.26
+        );
+      } else {
+        drawVisionCone(
+          guard.x,
+          guard.y,
+          guard.angle,
+          guard.visionRange,
+          guard.visionFov,
+          "245, 158, 11",
+          0.18
+        );
+      }
     }
 
     drawWalls();
