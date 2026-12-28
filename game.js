@@ -796,14 +796,41 @@
     ctx.save();
     ctx.translate(p.x, p.y);
 
-    // Ground glow halo for clear visibility
-    const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, p.radius + 12);
-    halo.addColorStop(0, "rgba(56, 189, 248, 0.35)");
-    halo.addColorStop(1, "rgba(56, 189, 248, 0)");
+    // Ground glow halo (tighter when sneaking; amber tint when near danger)
+    const haloRadius = p.sneaking ? p.radius + 7 : p.radius + 12;
+    const isCaution = dangerLevel > 0.25 && dangerLevel < 1;
+    const haloColor = isCaution
+      ? `245, 158, 11`
+      : p.sneaking
+      ? `52, 211, 153`
+      : `56, 189, 248`;
+    const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, haloRadius);
+    halo.addColorStop(0, `rgba(${haloColor}, ${p.sneaking ? 0.24 : 0.35})`);
+    halo.addColorStop(1, `rgba(${haloColor}, 0)`);
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(0, 0, p.radius + 12, 0, Math.PI * 2);
+    ctx.arc(0, 0, haloRadius, 0, Math.PI * 2);
     ctx.fill();
+
+    // Subtle dashed stealth ring when holding Shift
+    if (p.sneaking) {
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.5)";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius + 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Proximity danger warning ring around player
+    if (isCaution) {
+      ctx.strokeStyle = `rgba(245, 158, 11, ${0.3 + dangerLevel * 0.5})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius + 10 + Math.sin(simTime * 10) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     ctx.rotate(p.angle);
 
@@ -990,6 +1017,15 @@
     }
 
     drawPlayer(player);
+
+    // Subtle amber border warning when approaching a dangerous viewing area
+    if (dangerLevel > 0.25 && dangerLevel < 1) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(245, 158, 11, ${(dangerLevel - 0.25) * 0.55})`;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, WIDTH - 6, HEIGHT - 6);
+      ctx.restore();
+    }
 
     // Subtle red screen-edge alert flash on detection event
     if (alertFlash > 0) {
