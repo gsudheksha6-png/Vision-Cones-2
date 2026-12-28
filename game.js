@@ -9,6 +9,11 @@
   const mainMenu = document.getElementById("main-menu");
   const instructionsPanel = document.getElementById("instructions-panel");
   const levelSelectPanel = document.getElementById("level-select-panel");
+  const levelCompletePanel = document.getElementById("level-complete-panel");
+  const completeSubtitle = document.getElementById("complete-subtitle");
+  const nextLevelBtn = document.getElementById("next-level-btn");
+  const replayLevelBtn = document.getElementById("replay-level-btn");
+  const completeMenuBtn = document.getElementById("complete-menu-btn");
   const menuFeedback = document.getElementById("menu-feedback");
 
   const startBtn = document.getElementById("start-btn");
@@ -47,13 +52,29 @@
     { x: 800, y: 20, w: 140, h: 520, type: "exit", label: "EXTRACTION" },
   ];
 
-  // Outer perimeter + interior stealth walls and cover blocks
-  const walls = [
-    // Outer boundary
+  const extractionZone = { x: 835, y: HEIGHT / 2 - 42, w: 74, h: 84 };
+
+  // Outer perimeter (shared across all levels)
+  const outerWalls = [
     { x: 0, y: 0, w: WIDTH, h: WALL_T },
     { x: 0, y: HEIGHT - WALL_T, w: WIDTH, h: WALL_T },
     { x: 0, y: WALL_T, w: WALL_T, h: HEIGHT - WALL_T * 2 },
     { x: WIDTH - WALL_T, y: WALL_T, w: WALL_T, h: HEIGHT - WALL_T * 2 },
+  ];
+
+  // Level 1: simple, beginner-friendly stealth training walls
+  const trainingWalls = [
+    ...outerWalls,
+    { x: 250, y: 120, w: 28, h: 170 },
+    { x: 250, y: 360, w: 28, h: 100 },
+    { x: 460, y: 210, w: 80, h: 140 },
+    { x: 675, y: 95, w: 28, h: 130 },
+    { x: 675, y: 335, w: 28, h: 130 },
+  ];
+
+  // Levels 2 & 3: full facility interior walls and cover blocks
+  const facilityWalls = [
+    ...outerWalls,
 
     // Entry zone dividers (with north, center, south doorways)
     { x: 160, y: 20, w: 18, h: 50 },
@@ -93,6 +114,8 @@
     { x: 792, y: 470, w: 18, h: 70 },
   ];
 
+  let walls = trainingWalls;
+
   const player = {
     x: 86,
     y: HEIGHT / 2,
@@ -111,40 +134,42 @@
 
   const levels = [
     {
-      name: "Entry Wing",
+      name: "Stealth Training",
+      walls: trainingWalls,
       guards: [
         {
-          x: 500,
-          y: 72,
+          x: 410,
+          y: 120,
           radius: 15,
           baseAngle: Math.PI / 2,
-          lookDirections: [Math.PI / 2, Math.PI * 0.85, Math.PI * 0.15],
-          turnSpeed: 1.5,
-          observeDuration: 1.4,
-          visionRange: 195,
-          visionFov: Math.PI / 3.4,
-          patrolArea: { x: 405, y: 40, w: 190, h: 64 },
-          patrolSpeed: 55,
+          lookDirections: [Math.PI / 2, Math.PI * 0.88, Math.PI * 0.12],
+          turnSpeed: 0.9,
+          observeDuration: 1.8,
+          visionRange: 175,
+          visionFov: Math.PI / 3.6,
+          patrolArea: null,
+          patrolSpeed: 0,
           patrolAxis: "x",
         },
         {
-          x: 710,
-          y: 280,
+          x: 615,
+          y: 440,
           radius: 15,
-          baseAngle: Math.PI,
-          lookDirections: [Math.PI, -Math.PI * 0.72, Math.PI * 0.72],
-          turnSpeed: 1.9,
-          observeDuration: 1.1,
-          visionRange: 185,
+          baseAngle: -Math.PI / 2,
+          lookDirections: [-Math.PI / 2, -Math.PI * 0.85, -Math.PI * 0.15],
+          turnSpeed: 1.0,
+          observeDuration: 1.6,
+          visionRange: 175,
           visionFov: Math.PI / 3.6,
-          patrolArea: { x: 645, y: 215, w: 130, h: 130 },
-          patrolSpeed: 48,
-          patrolAxis: "y",
+          patrolArea: null,
+          patrolSpeed: 0,
+          patrolAxis: "x",
         },
       ],
     },
     {
       name: "Atrium Sweep",
+      walls: facilityWalls,
       guards: [
         {
           x: 270,
@@ -192,6 +217,7 @@
     },
     {
       name: "Security Core",
+      walls: facilityWalls,
       guards: [
         {
           x: 270,
@@ -258,6 +284,7 @@
   function resetLevel(levelIndex = currentLevel) {
     currentLevel = clamp(levelIndex, 0, levels.length - 1);
     const level = levels[currentLevel];
+    walls = level.walls || facilityWalls;
 
     player.x = 86;
     player.y = HEIGHT / 2;
@@ -293,6 +320,7 @@
     mainMenu.classList.toggle("hidden", overlayToShow !== mainMenu);
     instructionsPanel.classList.toggle("hidden", overlayToShow !== instructionsPanel);
     levelSelectPanel.classList.toggle("hidden", overlayToShow !== levelSelectPanel);
+    levelCompletePanel.classList.toggle("hidden", overlayToShow !== levelCompletePanel);
   }
 
   function startGame() {
@@ -357,6 +385,14 @@
   });
 
   hudMenuBtn.addEventListener("click", returnToMenu);
+
+  nextLevelBtn.addEventListener("click", () => {
+    currentLevel = (currentLevel + 1) % levels.length;
+    startGame();
+  });
+
+  replayLevelBtn.addEventListener("click", startGame);
+  completeMenuBtn.addEventListener("click", returnToMenu);
 
   resetLevel(0);
 
@@ -695,6 +731,26 @@
       statusBadge.className = "status caution";
     } else {
       statusBadge.textContent = "CLEAR";
+      statusBadge.className = "status safe";
+    }
+
+    // Check if the player reached the extraction exit pad
+    const inExit =
+      player.x >= extractionZone.x &&
+      player.x <= extractionZone.x + extractionZone.w &&
+      player.y >= extractionZone.y &&
+      player.y <= extractionZone.y + extractionZone.h;
+
+    if (inExit) {
+      gameState = "complete";
+      keys.clear();
+      const isLast = currentLevel === levels.length - 1;
+      completeSubtitle.textContent = isLast
+        ? "All sectors cleared! You completed Vision Cones."
+        : `Completed Level ${currentLevel + 1}: ${levels[currentLevel].name}.`;
+      nextLevelBtn.textContent = isLast ? "Play Again (Lvl 1)" : "Next Level";
+      showOverlay(levelCompletePanel);
+      statusBadge.textContent = "EXTRACTED";
       statusBadge.className = "status safe";
     }
   }

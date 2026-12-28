@@ -65,8 +65,8 @@
           <div class="level-grid">
             <button class="level-card active" data-level="0" type="button">
               <span class="level-num">01</span>
-              <span class="level-name">Entry Wing</span>
-              <span class="level-desc">2 Guards &middot; Standard</span>
+              <span class="level-name">Stealth Training</span>
+              <span class="level-desc">2 Guards &middot; Beginner</span>
             </button>
             <button class="level-card" data-level="1" type="button">
               <span class="level-num">02</span>
@@ -82,6 +82,19 @@
           <div class="menu-actions row">
             <button id="level-back-btn" class="menu-btn" type="button">Back to Menu</button>
             <button id="level-play-btn" class="menu-btn primary" type="button">Play Selected</button>
+          </div>
+        </div>
+      </div>
+      <!-- Level Complete Overlay -->
+      <div id="level-complete-panel" class="overlay hidden">
+        <div class="menu-card">
+          <div class="menu-eyebrow">EXTRACTION COMPLETE</div>
+          <h2 class="panel-title">Level Clear!</h2>
+          <p id="complete-subtitle" class="menu-subtitle">You slipped past all vision cones undetected.</p>
+          <div class="menu-actions">
+            <button id="next-level-btn" class="menu-btn primary" type="button">Next Level</button>
+            <button id="replay-level-btn" class="menu-btn" type="button">Replay Level</button>
+            <button id="complete-menu-btn" class="menu-btn" type="button">Main Menu</button>
           </div>
         </div>
       </div>
