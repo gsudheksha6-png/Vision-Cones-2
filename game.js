@@ -74,7 +74,44 @@
     { x: 675, y: 335, w: 28, h: 130 },
   ];
 
-  // Levels 2 & 3: full facility interior walls and cover blocks
+  // Level 2: tighter multi-corridor layout with restricted movement choke points
+  const level2Walls = [
+    ...outerWalls,
+
+    // Entry vestibule divider (only north and south doorways)
+    { x: 155, y: 20, w: 18, h: 65 },
+    { x: 155, y: 155, w: 18, h: 250 },
+    { x: 155, y: 475, w: 18, h: 65 },
+
+    // West inner corridor baffles
+    { x: 245, y: 100, w: 18, h: 120 },
+    { x: 245, y: 340, w: 18, h: 120 },
+
+    // Central cross-corridor walls
+    { x: 355, y: 20, w: 18, h: 95 },
+    { x: 355, y: 190, w: 18, h: 180 },
+    { x: 355, y: 445, w: 18, h: 95 },
+
+    // Central atrium restricted pillars
+    { x: 455, y: 120, w: 90, h: 28 },
+    { x: 455, y: 250, w: 90, h: 60 },
+    { x: 455, y: 412, w: 90, h: 28 },
+
+    // East wing divider (narrow central and outer gaps)
+    { x: 615, y: 20, w: 18, h: 70 },
+    { x: 615, y: 165, w: 18, h: 80 },
+    { x: 615, y: 315, w: 18, h: 80 },
+    { x: 615, y: 470, w: 18, h: 70 },
+
+    // East security core pillar
+    { x: 700, y: 220, w: 50, h: 120 },
+
+    // Extraction choke wall
+    { x: 795, y: 20, w: 18, h: 190 },
+    { x: 795, y: 350, w: 18, h: 190 },
+  ];
+
+  // Level 3: full facility interior walls and cover blocks
   const facilityWalls = [
     ...outerWalls,
 
@@ -171,49 +208,58 @@
     },
     {
       name: "Atrium Sweep",
-      walls: facilityWalls,
+      walls: level2Walls,
       guards: [
         {
-          x: 270,
+          // Guard 1: Vertical corridor patrol
+          x: 308,
           y: 280,
           radius: 15,
-          baseAngle: 0,
-          lookDirections: [0, Math.PI / 3, Math.PI, -Math.PI / 3],
-          turnSpeed: 1.75,
-          observeDuration: 1.25,
-          visionRange: 175,
+          baseAngle: Math.PI,
+          lookDirections: [Math.PI, Math.PI * 0.65, 0, -Math.PI * 0.65],
+          turnSpeed: 1.85,
+          observeDuration: 1.15,
+          visionRange: 170,
           visionFov: Math.PI / 3.5,
-          patrolArea: { x: 205, y: 185, w: 130, h: 190 },
-          patrolSpeed: 56,
+          patrolArea: { x: 274, y: 120, w: 70, h: 320 },
+          patrolSpeed: 58,
           patrolAxis: "y",
         },
         {
+          // Guard 2: Horizontal atrium sweep
           x: 500,
-          y: 72,
+          y: 70,
           radius: 15,
           baseAngle: Math.PI / 2,
-          lookDirections: [Math.PI / 2, Math.PI * 0.9, Math.PI * 0.1],
+          lookDirections: [Math.PI / 2, Math.PI * 0.88, Math.PI * 0.12],
           turnSpeed: 2.2,
           observeDuration: 0.95,
-          visionRange: 205,
-          visionFov: Math.PI / 3.2,
-          patrolArea: { x: 405, y: 40, w: 190, h: 64 },
+          visionRange: 195,
+          visionFov: Math.PI / 3.3,
+          patrolArea: { x: 390, y: 38, w: 215, h: 66 },
           patrolSpeed: 68,
           patrolAxis: "x",
         },
         {
-          x: 710,
-          y: 470,
+          // Guard 3: Rectangular loop patrol around East security pillar
+          x: 662,
+          y: 165,
           radius: 15,
-          baseAngle: -Math.PI * 0.75,
-          lookDirections: [-Math.PI * 0.75, -Math.PI / 2, Math.PI],
-          turnSpeed: 2.0,
-          observeDuration: 1.35,
-          visionRange: 190,
-          visionFov: Math.PI / 3.5,
-          patrolArea: { x: 640, y: 405, w: 135, h: 110 },
-          patrolSpeed: 58,
-          patrolAxis: "x",
+          baseAngle: 0,
+          lookDirections: [0, Math.PI / 2, Math.PI, -Math.PI / 2],
+          turnSpeed: 2.1,
+          observeDuration: 1.0,
+          visionRange: 185,
+          visionFov: Math.PI / 3.4,
+          patrolArea: { x: 642, y: 140, w: 145, h: 280 },
+          patrolPath: [
+            { x: 662, y: 165 },
+            { x: 768, y: 165 },
+            { x: 768, y: 395 },
+            { x: 662, y: 395 },
+          ],
+          patrolSpeed: 62,
+          patrolAxis: "loop",
         },
       ],
     },
@@ -300,6 +346,7 @@
       originX: g.x,
       originY: g.y,
       patrolDir: 1,
+      waypointIndex: 0,
       dirIndex: 0,
       angle: g.lookDirections ? g.lookDirections[0] : g.baseAngle,
       targetAngle: g.lookDirections ? g.lookDirections[0] : g.baseAngle,
@@ -662,9 +709,23 @@
     let anyDetected = false;
     let maxProximity = 0;
     guards.forEach((guard, index) => {
-      // Patrol back and forth inside the guard's fixed patrol area
+      // Patrol using waypoint loop or back-and-forth inside the fixed patrol area
       const area = guard.patrolArea;
-      if (area) {
+      if (guard.patrolPath && guard.patrolPath.length > 1) {
+        const target = guard.patrolPath[guard.waypointIndex];
+        const dx = target.x - guard.x;
+        const dy = target.y - guard.y;
+        const dist = Math.hypot(dx, dy);
+        const step = guard.patrolSpeed * dt;
+        if (dist <= step) {
+          guard.x = target.x;
+          guard.y = target.y;
+          guard.waypointIndex = (guard.waypointIndex + 1) % guard.patrolPath.length;
+        } else {
+          guard.x += (dx / dist) * step;
+          guard.y += (dy / dist) * step;
+        }
+      } else if (area) {
         if (guard.patrolAxis === "x") {
           guard.x += guard.patrolDir * guard.patrolSpeed * dt;
           const minX = area.x + guard.radius + 4;
