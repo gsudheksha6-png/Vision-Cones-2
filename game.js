@@ -154,6 +154,7 @@
   ];
 
   let walls = trainingWalls;
+  let blockers = [];
 
   const player = {
     x: 86,
@@ -209,6 +210,32 @@
     {
       name: "Atrium Sweep",
       walls: level2Walls,
+      blockers: [
+        {
+          // Vertical sliding barrier blocking the central north/south atrium gap
+          x: 392,
+          y: 210,
+          w: 24,
+          h: 82,
+          axis: "y",
+          min: 115,
+          max: 365,
+          speed: 74,
+          dir: 1,
+        },
+        {
+          // Horizontal sliding security gate near the extraction choke
+          x: 795,
+          y: 235,
+          w: 18,
+          h: 72,
+          axis: "y",
+          min: 205,
+          max: 278,
+          speed: 56,
+          dir: -1,
+        },
+      ],
       guards: [
         {
           // Guard 1: Vertical corridor patrol
@@ -266,6 +293,41 @@
     {
       name: "Security Core",
       walls: facilityWalls,
+      blockers: [
+        {
+          x: 205,
+          y: 262,
+          w: 84,
+          h: 22,
+          axis: "x",
+          min: 185,
+          max: 280,
+          speed: 82,
+          dir: 1,
+        },
+        {
+          x: 412,
+          y: 205,
+          w: 22,
+          h: 86,
+          axis: "y",
+          min: 145,
+          max: 330,
+          speed: 88,
+          dir: 1,
+        },
+        {
+          x: 645,
+          y: 265,
+          w: 76,
+          h: 22,
+          axis: "x",
+          min: 632,
+          max: 710,
+          speed: 78,
+          dir: -1,
+        },
+      ],
       guards: [
         {
           x: 270,
@@ -333,6 +395,7 @@
     currentLevel = clamp(levelIndex, 0, levels.length - 1);
     const level = levels[currentLevel];
     walls = level.walls || facilityWalls;
+    blockers = (level.blockers || []).map((b) => ({ ...b }));
 
     player.x = 86;
     player.y = HEIGHT / 2;
@@ -516,6 +579,13 @@
       }
     }
 
+    for (const blocker of blockers) {
+      const t = rayRectIntersect(ox, oy, dx, dy, blocker);
+      if (t !== null && t < closest) {
+        closest = t;
+      }
+    }
+
     return {
       x: ox + dx * closest,
       y: oy + dy * closest,
@@ -663,6 +733,9 @@
         for (const wall of walls) {
           resolveCircleRect(player, wall);
         }
+        for (const blocker of blockers) {
+          resolveCircleRect(player, blocker);
+        }
         player.x = clamp(player.x, WALL_T + player.radius, WIDTH - WALL_T - player.radius);
         player.y = clamp(player.y, WALL_T + player.radius, HEIGHT - WALL_T - player.radius);
       }
@@ -699,6 +772,29 @@
       if (Math.hypot(player.vx, player.vy) < 1) {
         player.vx = 0;
         player.vy = 0;
+      }
+    }
+
+    // Move sliding security blockers smoothly along their predefined tracks
+    for (const blocker of blockers) {
+      if (blocker.axis === "x") {
+        blocker.x += blocker.dir * blocker.speed * dt;
+        if (blocker.x >= blocker.max) {
+          blocker.x = blocker.max;
+          blocker.dir = -1;
+        } else if (blocker.x <= blocker.min) {
+          blocker.x = blocker.min;
+          blocker.dir = 1;
+        }
+      } else {
+        blocker.y += blocker.dir * blocker.speed * dt;
+        if (blocker.y >= blocker.max) {
+          blocker.y = blocker.max;
+          blocker.dir = -1;
+        } else if (blocker.y <= blocker.min) {
+          blocker.y = blocker.min;
+          blocker.dir = 1;
+        }
       }
     }
 
@@ -898,6 +994,50 @@
     ctx.fillStyle = "rgba(16, 185, 129, 0.1)";
     ctx.fillRect(835, HEIGHT / 2 - 42, 74, 84);
     ctx.restore();
+  }
+
+  function drawBlockers() {
+    for (const b of blockers) {
+      // Draw subtle track rail
+      ctx.save();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      if (b.axis === "x") {
+        const cy = b.y + b.h / 2;
+        ctx.moveTo(b.min + b.w / 2, cy);
+        ctx.lineTo(b.max + b.w / 2, cy);
+      } else {
+        const cx = b.x + b.w / 2;
+        ctx.moveTo(cx, b.min + b.h / 2);
+        ctx.lineTo(cx, b.max + b.h / 2);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Soft drop shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+      ctx.fillRect(b.x + 3, b.y + 4, b.w, b.h);
+
+      // Steel barrier body
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+
+      // Hazard stripe accent
+      ctx.strokeStyle = "rgba(245, 158, 11, 0.85)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
+
+      // Inner amber core bar
+      ctx.fillStyle = "rgba(245, 158, 11, 0.45)";
+      if (b.w > b.h) {
+        ctx.fillRect(b.x + 6, b.y + b.h / 2 - 2, b.w - 12, 4);
+      } else {
+        ctx.fillRect(b.x + b.w / 2 - 2, b.y + 6, 4, b.h - 12);
+      }
+      ctx.restore();
+    }
   }
 
   function drawWalls() {
@@ -1179,6 +1319,7 @@
     }
 
     drawWalls();
+    drawBlockers();
 
     for (const guard of guards) {
       if (guard.detected) {
